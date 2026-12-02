@@ -8,6 +8,8 @@ import 'package:file_picker/file_picker.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:syncfusion_flutter_pdf/pdf.dart';
 
+import 'strato_testo.dart';
+
 /// Cartella dei documenti dell'app (quella visibile al sistema per la condivisione).
 Future<Directory> cartellaDocumenti() async {
   final base = await getApplicationDocumentsDirectory();
@@ -70,28 +72,31 @@ Future<void> _conAvanzamento(
 }
 
 /// PDF da una lista di immagini: una pagina per foto, adattata al foglio.
+/// [testi] sono le righe lette su ogni foto: finiscono sotto l'immagine, così il PDF si può cercare.
 /// [avanzamento] riceve le pagine fatte su quelle totali.
 Future<String> pdfDaImmagini(
   List<String> immagini, {
   String nome = 'Scansione',
+  List<List<RigaLetta>> testi = const [],
   void Function(int fatte, int totale)? avanzamento,
 }) async {
   final percorso = await percorsoLibero(nome);
   final totale = immagini.length;
   await _conAvanzamento(
-    (porta) => _isolaPdf(immagini, percorso, porta),
+    (porta) => _isolaPdf(immagini, testi, percorso, porta),
     (fatte) => avanzamento?.call(fatte, totale),
   );
   return percorso;
 }
 
-Future<void> _isolaPdf(List<String> immagini, String uscita, SendPort porta) =>
-    Isolate.run(() => _scriviPdfDaImmagini(immagini, uscita, porta));
+Future<void> _isolaPdf(List<String> immagini, List<List<RigaLetta>> testi, String uscita, SendPort porta) =>
+    Isolate.run(() => _scriviPdfDaImmagini(immagini, testi, uscita, porta));
 
 Future<void> _isolaUnione(List<String> pdf, String uscita, SendPort porta) =>
     Isolate.run(() => _scriviUnione(pdf, uscita, porta));
 
-Future<void> _scriviPdfDaImmagini(List<String> immagini, String uscita, SendPort porta) async {
+Future<void> _scriviPdfDaImmagini(
+    List<String> immagini, List<List<RigaLetta>> testi, String uscita, SendPort porta) async {
   final doc = PdfDocument();
   doc.pageSettings.margins.all = 0;
   try {
@@ -108,10 +113,10 @@ Future<void> _scriviPdfDaImmagini(List<String> immagini, String uscita, SendPort
           : area.height / immagine.height;
       final larghezza = immagine.width * scala;
       final altezza = immagine.height * scala;
-      pagina.graphics.drawImage(
-        immagine,
-        Rect.fromLTWH((area.width - larghezza) / 2, (area.height - altezza) / 2, larghezza, altezza),
-      );
+      final foto = Rect.fromLTWH((area.width - larghezza) / 2, (area.height - altezza) / 2, larghezza, altezza);
+      // prima le parole, poi la foto che le copre
+      if (i < testi.length) scriviStrato(pagina.graphics, testi[i], foto);
+      pagina.graphics.drawImage(immagine, foto);
       porta.send(i + 1);
     }
     await File(uscita).writeAsBytes(await doc.save(), flush: true);

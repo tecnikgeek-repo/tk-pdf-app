@@ -14,7 +14,9 @@ import 'avanzamento.dart';
 import 'documenti.dart' as doc;
 import 'recenti.dart';
 import 'ritaglio.dart';
+import 'schermata_ricerca.dart';
 import 'tema.dart';
+import 'testo.dart';
 import 'tk_pro.dart';
 import 'visualizza.dart';
 
@@ -65,6 +67,7 @@ class _SchermataHomeState extends State<SchermataHome> {
           Testata(
             sottotitolo: 'Nessun documento aperto',
             azioni: [
+              AzioneTk(Icons.search, 'Cerca nei documenti', _cerca),
               AzioneTk(Icons.info, 'Informazioni',
                   () => apriInformazioni(context,
                       righe: () async => [('Documenti recenti', '${(await recenti()).length}')])),
@@ -77,6 +80,7 @@ class _SchermataHomeState extends State<SchermataHome> {
             BottoneStrumento(testo: 'Scansiona', icona: Icons.document_scanner_outlined, onTap: _scansiona),
             BottoneStrumento(testo: 'Da foto', icona: Icons.photo_library_outlined, onTap: _daFoto),
             BottoneStrumento(testo: 'Unisci', icona: Icons.merge_type, onTap: _unisci),
+            BottoneStrumento(testo: 'Cerca', icona: Icons.search, onTap: _cerca),
           ]),
           Expanded(
             child: RefreshIndicator(
@@ -142,6 +146,8 @@ class _SchermataHomeState extends State<SchermataHome> {
             ],
           ),
           const SizedBox(height: 20),
+          _barraCerca(),
+          const SizedBox(height: 20),
           const Align(alignment: Alignment.centerLeft, child: TitoloSezione('File recenti')),
           const SizedBox(height: 8),
           if (_recenti.isEmpty)
@@ -157,6 +163,34 @@ class _SchermataHomeState extends State<SchermataHome> {
         ],
       ),
     );
+  }
+
+  /// Finta casella: toccandola si apre la schermata Cerca.
+  Widget _barraCerca() => Material(
+        color: grigio100,
+        borderRadius: BorderRadius.circular(12),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(12),
+          onTap: _cerca,
+          child: const Padding(
+            padding: EdgeInsets.symmetric(horizontal: 14, vertical: 13),
+            child: Row(children: [
+              Icon(Icons.search, color: grigio500, size: 20),
+              SizedBox(width: 10),
+              Expanded(
+                child: Text('Cerca un file o una parola',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(color: grigio500, fontSize: 14)),
+              ),
+            ]),
+          ),
+        ),
+      );
+
+  Future<void> _cerca() async {
+    await Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const SchermataRicerca()));
+    await _aggiorna();
   }
 
   Widget _riga(String percorso) {
@@ -307,9 +341,13 @@ class _SchermataHomeState extends State<SchermataHome> {
     await _lavora('Creo il PDF', (a) async {
       a.segna(0, 'Ritaglio la foto 1 di ${scelte.foto.length}');
       final pronte = await applicaRitagli(scelte.foto, scelte.angoli, avanzamento: (fatte, totale) {
-        a.segna(0.8 * fatte / totale, fatte < totale ? 'Ritaglio la foto ${fatte + 1} di $totale' : 'Creo le pagine…');
+        a.segna(0.5 * fatte / totale, fatte < totale ? 'Ritaglio la foto ${fatte + 1} di $totale' : 'Leggo le scritte…');
       });
-      return doc.pdfDaImmagini(pronte, nome: nome, avanzamento: (fatte, totale) {
+      // le parole della foto finiscono nel PDF: così si può cercare
+      final testi = await leggiFoto(pronte, avanzamento: (fatte, totale) {
+        a.segna(0.5 + 0.3 * fatte / totale, fatte < totale ? 'Leggo la foto ${fatte + 1} di $totale' : 'Creo le pagine…');
+      });
+      return doc.pdfDaImmagini(pronte, nome: nome, testi: testi, avanzamento: (fatte, totale) {
         a.segna(0.8 + 0.15 * fatte / totale, fatte < totale ? 'Pagina ${fatte + 1} di $totale' : 'Scrivo il PDF…');
       });
     });

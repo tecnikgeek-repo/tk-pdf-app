@@ -1,4 +1,5 @@
 // Visualizzatore PDF: lettura, annotazioni a dito, firma, condivisione e operazioni sul documento.
+import 'dart:async';
 import 'dart:io';
 import 'dart:typed_data';
 
@@ -11,14 +12,19 @@ import 'avanzamento.dart';
 import 'documenti.dart' as doc;
 import 'modifica_testo.dart';
 import 'pagine.dart';
+import 'ricerca.dart';
 import 'testo.dart';
 import 'recenti.dart';
 import 'tema.dart';
 
 class SchermataVisualizza extends StatefulWidget {
-  const SchermataVisualizza({super.key, required this.percorso});
+  const SchermataVisualizza({super.key, required this.percorso, this.cerca = '', this.pagina});
 
   final String percorso;
+
+  /// Parole da cercare appena il documento è aperto (si arriva dalla schermata Cerca).
+  final String cerca;
+  final int? pagina;
 
   @override
   State<SchermataVisualizza> createState() => _SchermataVisualizzaState();
@@ -39,6 +45,19 @@ class _SchermataVisualizzaState extends State<SchermataVisualizza> {
   Uint8List? _firmaPronta;
   List<RigaPagina> _righeTesto = const [];
   int _paginaRighe = 0;
+
+  PdfTextSearcher? _cercatore;
+  final _campoCerca = TextEditingController();
+  bool _cercaAperta = false;
+  bool _pagineFoto = false;
+  bool _primaApertura = true;
+
+  @override
+  void dispose() {
+    _cercatore?.dispose();
+    _campoCerca.dispose();
+    super.dispose();
+  }
 
   bool get _daSalvare => _tratti.isNotEmpty || _firme.isNotEmpty;
 
@@ -67,6 +86,7 @@ class _SchermataVisualizzaState extends State<SchermataVisualizza> {
               azioni: [
                 if (_daSalvare)
                   AzioneTk(Icons.save_outlined, 'Salva', _salva),
+                AzioneTk(Icons.search, 'Cerca nel documento', _pagine > 0 ? _apriCerca : null),
                 AzioneTk(Icons.ios_share, 'Condividi', _condividi),
                 AzioneTk(Icons.tune, 'Strumenti del documento', _menu),
               ],
@@ -77,6 +97,7 @@ class _SchermataVisualizzaState extends State<SchermataVisualizza> {
               onScelta: _cambiaScheda,
             ),
             _barraStrumenti(),
+            if (_cercaAperta) _barraCerca(),
             Expanded(
               child: PdfViewer.file(
                 _percorso,
@@ -89,11 +110,15 @@ class _SchermataVisualizzaState extends State<SchermataVisualizza> {
                   panEnabled: _strumento != Strumento.penna && _strumento != Strumento.evidenziatore,
                   onViewerReady: (documento, controllo) {
                     setState(() => _pagine = documento.pages.length);
+                    _preparaRicerca(documento);
                   },
                   onPageChanged: (numero) {
                     setState(() => _pagina = numero ?? 1);
                     if (_strumento == Strumento.testo) _caricaRighe();
                   },
+                  pagePaintCallbacks: [
+                    (tela, riquadro, pagina) => _cercatore?.pageTextMatchPaintCallback(tela, riquadro, pagina),
+                  ],
                   pageOverlaysBuilder: (context, riquadroPagina, pagina) => [
                     if (_strumento == Strumento.testo)
                       Positioned.fill(
@@ -184,6 +209,12 @@ class _SchermataVisualizzaState extends State<SchermataVisualizza> {
               icona: Icons.pan_tool_alt_outlined,
               attivo: _strumento == Strumento.nessuno,
               onTap: () => _scegli(Strumento.nessuno)),
+          BottoneStrumento(
+              testo: 'Cerca',
+              icona: Icons.search,
+              attivo: _cercaAperta,
+              abilitato: _pagine > 0,
+              onTap: _apriCerca),
           BottoneStrumento(testo: 'Condividi', icona: Icons.ios_share, onTap: _condividi),
           BottoneStrumento(testo: 'Salva una copia', icona: Icons.save_alt, onTap: _salvaCopia),
         ]);
@@ -208,6 +239,139 @@ class _SchermataVisualizzaState extends State<SchermataVisualizza> {
   Future<void> _gestisciPagine() async {
     final cambiato = await gestisciPagine(context, _percorso);
     if (cambiato) await _ricarica();
+  }
+
+  // ───────────── ricerca nel documento ─────────────
+
+  /// A ogni (ri)apertura del documento: cercatore nuovo, e si guarda se ci sono pagine senza testo.
+  Future<void> _preparaRicerca(PdfDocument documento) async {
+    _cercatore?.dispose();
+    _cercatore = PdfTextSearcher(_controllo)
+      ..addListener(() {
+        if (mounted) setState(() {});
+      });
+    if (_primaApertura) {
+      _primaApertura = false;
+      if (widget.cerca.isNotEmpty) {
+        _campoCerca.text = widget.cerca;
+        setState(() => _cercaAperta = true);
+      }
+      final pagina = widget.pagina;
+      if (pagina != null && pagina <= documento.pages.length) {
+        unawaited(_controllo.goToPage(pageNumber: pagina));
+      }
+    }
+    if (_cercaAperta) _cercaOra();
+    try {
+      final foto = await haPagineSenzaTesto(documento);
+      if (mounted) setState(() => _pagineFoto = foto);
+    } catch (_) {} // documento richiuso mentre lo si leggeva
+  }
+
+  void _apriCerca() {
+    if (_cercaAperta) return _chiudiCerca();
+    setState(() => _cercaAperta = true);
+  }
+
+  void _chiudiCerca() {
+    _campoCerca.clear();
+    _cercatore?.resetTextSearch();
+    setState(() => _cercaAperta = false);
+  }
+
+  void _cercaOra() {
+    final schema = schemaRicerca(_campoCerca.text);
+    if (schema == null) {
+      _cercatore?.resetTextSearch();
+    } else {
+      _cercatore?.startTextSearch(schema);
+    }
+    setState(() {});
+  }
+
+  Widget _barraCerca() {
+    final c = _cercatore;
+    final trovati = c?.matches.length ?? 0;
+    final stato = _campoCerca.text.trim().isEmpty
+        ? ''
+        : trovati > 0
+            ? '${(c!.currentIndex ?? 0) + 1} di $trovati'
+            : (c?.isSearching ?? false)
+                ? 'Cerco…'
+                : 'Nessun risultato';
+    return Container(
+      decoration: const BoxDecoration(color: Colors.white, border: Border(bottom: BorderSide(color: grigio200))),
+      padding: const EdgeInsets.fromLTRB(12, 8, 4, 8),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Row(children: [
+          Expanded(
+            child: TextField(
+              controller: _campoCerca,
+              autofocus: widget.cerca.isEmpty,
+              textInputAction: TextInputAction.search,
+              onChanged: (_) => _cercaOra(),
+              decoration: const InputDecoration(
+                  isDense: true, hintText: 'Cerca nel documento', prefixIcon: Icon(Icons.search, size: 20)),
+            ),
+          ),
+          IconButton(
+              tooltip: 'Precedente',
+              onPressed: trovati > 0 ? () => c!.goToPrevMatch() : null,
+              icon: const Icon(Icons.keyboard_arrow_up)),
+          IconButton(
+              tooltip: 'Successivo',
+              onPressed: trovati > 0 ? () => c!.goToNextMatch() : null,
+              icon: const Icon(Icons.keyboard_arrow_down)),
+          IconButton(tooltip: 'Chiudi la ricerca', onPressed: _chiudiCerca, icon: const Icon(Icons.close)),
+        ]),
+        if (stato.isNotEmpty)
+          Padding(
+            padding: const EdgeInsets.only(top: 6, left: 4),
+            child: Text(stato, style: const TextStyle(color: grigio500, fontSize: 12.5)),
+          ),
+        if (_pagineFoto)
+          Padding(
+            padding: const EdgeInsets.only(top: 4, left: 4, right: 8),
+            child: Row(children: [
+              const Expanded(
+                child: Text('Ci sono pagine fotografate ancora da leggere.',
+                    style: TextStyle(color: grigio500, fontSize: 12.5)),
+              ),
+              TextButton.icon(
+                  onPressed: _rendiCercabile,
+                  icon: const Icon(Icons.auto_fix_high, size: 18),
+                  label: const Text('Leggi le scritte')),
+            ]),
+          ),
+      ]),
+    );
+  }
+
+  Future<void> _rendiCercabile() async {
+    final barra = ScaffoldMessenger.of(context);
+    if (_daSalvare) {
+      barra.showSnackBar(const SnackBar(content: Text('Prima salva i segni fatti sul documento.')));
+      return;
+    }
+    try {
+      final pagine = await conAvanzamento(
+        context,
+        'Leggo le scritte',
+        (a) => rendiCercabile(_percorso, avanzamento: (pagina, totale) {
+          a.segna((pagina - 1) / totale, 'Pagina $pagina di $totale');
+        }),
+      );
+      if (!mounted) return;
+      if (pagine == 0) {
+        setState(() => _pagineFoto = false);
+        barra.showSnackBar(const SnackBar(content: Text('Nelle pagine fotografate non ho trovato scritte.')));
+        return;
+      }
+      await _ricarica();
+      barra.showSnackBar(const SnackBar(content: Text('Fatto: ora puoi cercare le parole nel documento.')));
+    } catch (errore) {
+      barra.showSnackBar(SnackBar(content: Text(fraseErrore('Lettura delle scritte non riuscita.', errore))));
+    }
   }
 
   /// Rilegge il documento dal disco.
@@ -587,7 +751,7 @@ class _SchermataVisualizzaState extends State<SchermataVisualizza> {
 }
 
 /// Apre un PDF e lo segna tra i recenti.
-Future<void> apriPdf(BuildContext context, String percorso) async {
+Future<void> apriPdf(BuildContext context, String percorso, {String cerca = '', int? pagina}) async {
   if (!await File(percorso).exists()) {
     if (context.mounted) {
       ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Il file non esiste più.')));
@@ -597,6 +761,6 @@ Future<void> apriPdf(BuildContext context, String percorso) async {
   await aggiungiRecente(percorso);
   if (!context.mounted) return;
   await Navigator.of(context).push(
-    MaterialPageRoute<void>(builder: (_) => SchermataVisualizza(percorso: percorso)),
+    MaterialPageRoute<void>(builder: (_) => SchermataVisualizza(percorso: percorso, cerca: cerca, pagina: pagina)),
   );
 }

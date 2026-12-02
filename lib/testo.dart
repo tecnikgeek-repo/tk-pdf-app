@@ -12,6 +12,7 @@ import 'package:pdfrx/pdfrx.dart' as rx;
 import 'package:syncfusion_flutter_pdf/pdf.dart';
 
 import 'documenti.dart' as doc;
+import 'strato_testo.dart';
 
 /// Una riga riconosciuta, con il riquadro in frazione di pagina (0..1).
 class RigaTesto {
@@ -192,4 +193,117 @@ Future<(Uint8List, List<RigaTesto>)?> _leggiPagina(rx.PdfPage pagina, TextRecogn
       ? PdfColor(sommaR ~/ quanti, sommaG ~/ quanti, sommaB ~/ quanti)
       : PdfColor(0, 0, 0);
   return (PdfColor(sfondo[0], sfondo[1], sfondo[2]), inchiostro);
+}
+
+/// Legge le scritte di ogni foto, per rendere cercabile il PDF. Una foto che non si riesce a leggere resta senza testo.
+Future<List<List<RigaLetta>>> leggiFoto(List<String> foto, {void Function(int fatte, int totale)? avanzamento}) async {
+  final riconoscitore = TextRecognizer(script: TextRecognitionScript.latin);
+  final esito = <List<RigaLetta>>[];
+  try {
+    for (final percorso in foto) {
+      try {
+        final dati = await ui.ImmutableBuffer.fromUint8List(await File(percorso).readAsBytes());
+        final descrizione = await ui.ImageDescriptor.encoded(dati);
+        final larghezza = descrizione.width, altezza = descrizione.height;
+        descrizione.dispose();
+        dati.dispose();
+        esito.add(_righe(await riconoscitore.processImage(InputImage.fromFilePath(percorso)), larghezza, altezza));
+      } catch (_) {
+        esito.add(const []);
+      }
+      avanzamento?.call(esito.length, foto.length);
+    }
+  } finally {
+    await riconoscitore.close();
+  }
+  return esito;
+}
+
+List<RigaLetta> _righe(RecognizedText lettura, int larghezza, int altezza) => [
+      for (final blocco in lettura.blocks)
+        for (final riga in blocco.lines)
+          if (riga.text.trim().isNotEmpty && riga.boundingBox.width > 2 && riga.boundingBox.height > 2)
+            RigaLetta(
+              riga.text,
+              Rect.fromLTWH(riga.boundingBox.left / larghezza, riga.boundingBox.top / altezza,
+                  riga.boundingBox.width / larghezza, riga.boundingBox.height / altezza),
+            ),
+    ];
+
+/// Le scritte di una pagina del PDF, lette come se fosse una foto.
+Future<List<RigaLetta>> _leggiPaginaFoto(rx.PdfPage pagina, TextRecognizer riconoscitore) async {
+  final scala = 1700 / pagina.width;
+  final resa = await pagina.render(width: (pagina.width * scala).round(), height: (pagina.height * scala).round());
+  if (resa == null) return const [];
+  final immagine = await resa.createImage();
+  final png = await immagine.toByteData(format: ui.ImageByteFormat.png);
+  final larghezza = immagine.width, altezza = immagine.height;
+  immagine.dispose();
+  if (png == null) return const [];
+  final cartella = (await getTemporaryDirectory()).path;
+  final temporanea = File('$cartella/tkpdf-cerca-${DateTime.now().microsecondsSinceEpoch}.png');
+  try {
+    await temporanea.writeAsBytes(png.buffer.asUint8List(), flush: true);
+    return _righe(await riconoscitore.processImage(InputImage.fromFilePath(temporanea.path)), larghezza, altezza);
+  } finally {
+    if (await temporanea.exists()) await temporanea.delete();
+  }
+}
+
+/// Testo di ogni pagina, per la ricerca: quello del PDF oppure, se la pagina è una foto, quello riconosciuto.
+/// Null se [continua] dice di smettere.
+Future<List<String>?> testoDellePagine(String percorso, bool Function() continua) async {
+  final documento = await rx.PdfDocument.openFile(percorso);
+  final riconoscitore = TextRecognizer(script: TextRecognitionScript.latin);
+  try {
+    final pagine = <String>[];
+    for (final pagina in documento.pages) {
+      if (!continua()) return null;
+      var testo = (await pagina.loadStructuredText()).fullText;
+      if (testo.trim().isEmpty) {
+        testo = (await _leggiPaginaFoto(pagina, riconoscitore)).map((r) => r.testo).join('\n');
+      }
+      pagine.add(testo);
+    }
+    return pagine;
+  } finally {
+    await riconoscitore.close();
+    await documento.dispose();
+  }
+}
+
+/// Vero se almeno una pagina è una foto senza testo.
+Future<bool> haPagineSenzaTesto(rx.PdfDocument documento) async {
+  for (final pagina in documento.pages) {
+    if ((await pagina.loadStructuredText()).fullText.trim().isEmpty) return true;
+  }
+  return false;
+}
+
+/// Mette il testo nascosto sulle pagine fotografate del documento, che a vederlo resta uguale.
+/// Ritorna quante pagine sono diventate cercabili.
+Future<int> rendiCercabile(String percorso, {void Function(int pagina, int totale)? avanzamento}) async {
+  final documento = await rx.PdfDocument.openFile(percorso);
+  final riconoscitore = TextRecognizer(script: TextRecognitionScript.latin);
+  final righe = <int, List<RigaLetta>>{};
+  try {
+    for (var i = 0; i < documento.pages.length; i++) {
+      avanzamento?.call(i + 1, documento.pages.length);
+      if ((await documento.pages[i].loadStructuredText()).fullText.trim().isNotEmpty) continue;
+      final lette = await _leggiPaginaFoto(documento.pages[i], riconoscitore);
+      if (lette.isNotEmpty) righe[i] = lette;
+    }
+  } finally {
+    await riconoscitore.close();
+    await documento.dispose();
+  }
+  if (righe.isEmpty) return 0;
+  final pdf = PdfDocument(inputBytes: await File(percorso).readAsBytes());
+  try {
+    aggiungiStrato(pdf, righe);
+    await doc.scriviSopra(percorso, await pdf.save());
+  } finally {
+    pdf.dispose();
+  }
+  return righe.length;
 }

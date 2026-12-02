@@ -54,19 +54,25 @@ Future<FotoPronta> preparaFoto(String percorso) => Isolate.run(() {
 /// Se non c'è niente da togliere restituisce la foto originale, senza ricomprimerla.
 Future<String> applicaRitaglio(String percorso, List<Punto>? angoli, String cartella, int numero) =>
     Isolate.run(() {
-      final foto = _leggi(percorso);
+      final (foto, girata) = _leggiConVerso(percorso);
       final scelti = angoli ?? trovaBordi(foto) ?? angoliTuttaFoto;
-      if (tuttaLaFoto(scelti)) return percorso;
-      final pagina = raddrizza(foto, scelti);
+      final intera = tuttaLaFoto(scelti);
+      // il PDF non conosce il «verso» scritto nella foto: se è girata si riscrive dritta
+      if (intera && !girata) return percorso;
+      final pagina = intera ? foto : raddrizza(foto, scelti);
       final uscita = '$cartella/pagina-${DateTime.now().microsecondsSinceEpoch}-$numero.jpg';
       File(uscita).writeAsBytesSync(img.encodeJpg(pagina, quality: 90));
       return uscita;
     });
 
-img.Image _leggi(String percorso) {
+img.Image _leggi(String percorso) => _leggiConVerso(percorso).$1;
+
+/// La foto dritta, e se il file la teneva girata.
+(img.Image, bool) _leggiConVerso(String percorso) {
   final foto = img.decodeImage(File(percorso).readAsBytesSync());
   if (foto == null) throw const FormatException('formato della foto non riconosciuto');
-  return img.bakeOrientation(foto);
+  final verso = foto.exif.imageIfd.orientation ?? 1;
+  return (img.bakeOrientation(foto), verso > 1);
 }
 
 /// Vero se gli angoli coincidono (quasi) con quelli della foto: non c'è niente da ritagliare.
