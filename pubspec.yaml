@@ -1,7 +1,7 @@
 name: tkpdf
 description: "tk-pdf per Android e iPhone: lettore ed editor PDF, software libero AGPL-3.0."
 publish_to: 'none'
-version: 1.8.1+32
+version: 1.8.2+33
 
 environment:
   sdk: ^3.13.4
@@ -45,6 +45,6 @@ flutter_launcher_icons:
   android: true
   ios: true
   image_path: assets/icona.png
-  adaptive_icon_background: "#0F172A"
+  adaptive_icon_background: "#C6193F"
   adaptive_icon_foreground: assets/icona-adattiva.png
   remove_alpha_ios: true
