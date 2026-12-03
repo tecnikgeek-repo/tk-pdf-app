@@ -103,6 +103,9 @@ class _SchermataVisualizzaState extends State<SchermataVisualizza> {
                 _percorso,
                 key: _chiave,
                 controller: _controllo,
+                // tutte le pagine subito: caricandole un po' alla volta la ricerca vede vuote quelle non ancora
+                // pronte, e la parola trovata non si evidenzia
+                useProgressiveLoading: false,
                 params: PdfViewerParams(
                   backgroundColor: grigio200,
                   margin: 10,
@@ -259,6 +262,13 @@ class _SchermataVisualizzaState extends State<SchermataVisualizza> {
       final pagina = widget.pagina;
       if (pagina != null && pagina <= documento.pages.length) {
         unawaited(_controllo.goToPage(pageNumber: pagina));
+        // vecchia scansione: si leggono le scritte, poi il documento si riapre da sé con la parola evidenziata
+        if (widget.cerca.isNotEmpty && await paginaSenzaTesto(documento, pagina)) {
+          if (!mounted) return;
+          setState(() => _pagineFoto = true);
+          await _rendiCercabile(avvisa: false);
+          return;
+        }
       }
     }
     if (_cercaAperta) _cercaOra();
@@ -347,7 +357,7 @@ class _SchermataVisualizzaState extends State<SchermataVisualizza> {
     );
   }
 
-  Future<void> _rendiCercabile() async {
+  Future<void> _rendiCercabile({bool avvisa = true}) async {
     final barra = ScaffoldMessenger.of(context);
     if (_daSalvare) {
       barra.showSnackBar(const SnackBar(content: Text('Prima salva i segni fatti sul documento.')));
@@ -368,7 +378,7 @@ class _SchermataVisualizzaState extends State<SchermataVisualizza> {
         return;
       }
       await _ricarica();
-      barra.showSnackBar(const SnackBar(content: Text('Fatto: ora puoi cercare le parole nel documento.')));
+      if (avvisa) barra.showSnackBar(const SnackBar(content: Text('Fatto: ora puoi cercare le parole nel documento.')));
     } catch (errore) {
       barra.showSnackBar(SnackBar(content: Text(fraseErrore('Lettura delle scritte non riuscita.', errore))));
     }
@@ -380,7 +390,7 @@ class _SchermataVisualizzaState extends State<SchermataVisualizza> {
   /// salvataggio il file è cambiato ma a schermo resterebbe quello vecchio (sembra che non
   /// sia successo niente). Con `forceReload` lo rilegge davvero.
   Future<void> _ricarica() async {
-    await PdfDocumentRefFile(_percorso).resolveListenable().load(forceReload: true);
+    await PdfDocumentRefFile(_percorso, useProgressiveLoading: false).resolveListenable().load(forceReload: true);
     if (mounted) setState(() => _chiave = UniqueKey());
   }
 

@@ -280,6 +280,10 @@ Future<bool> haPagineSenzaTesto(rx.PdfDocument documento) async {
   return false;
 }
 
+/// Vero se quella pagina (da 1) è una foto senza testo.
+Future<bool> paginaSenzaTesto(rx.PdfDocument documento, int pagina) async =>
+    (await documento.pages[pagina - 1].loadStructuredText()).fullText.trim().isEmpty;
+
 /// Mette il testo nascosto sulle pagine fotografate del documento, che a vederlo resta uguale.
 /// Ritorna quante pagine sono diventate cercabili.
 Future<int> rendiCercabile(String percorso, {void Function(int pagina, int totale)? avanzamento}) async {
