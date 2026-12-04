@@ -21,7 +21,7 @@ const configPdf = ConfigTk(
   simbolo: simboloPdf,
   manifestUrl:
       'https://dl.dropboxusercontent.com/scl/fi/14qyarkq4ehn8v5j3e398/tkpdf-version.json?rlkey=5r263eh8dxw0mhcircfhk0y06',
-  altrove: ("C'è anche per Windows e Mac", 'https://pietrodefilippis.it/software/'),
+  altrove: ("C'è anche per Windows, Mac e Linux", 'https://pietrodefilippis.it/software/'),
   logoOriginale: logoIcona,
   avvioColorato: true,
   eccezioneLicenza: 'Syncfusion Flutter PDF, Google ML Kit',

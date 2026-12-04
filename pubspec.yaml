@@ -1,7 +1,7 @@
 name: tkpdf
 description: "tk-pdf per Android e iPhone: lettore ed editor PDF, software libero AGPL-3.0."
 publish_to: 'none'
-version: 1.8.6+37
+version: 1.8.7+38
 
 environment:
   sdk: ^3.13.4
