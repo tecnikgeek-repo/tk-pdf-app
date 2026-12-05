@@ -5,11 +5,11 @@
 
 <br><br>
 
-<a href="https://play.google.com/store/apps/details?id=it.pietrodefilippis.tkpdf"><img alt="Scarica da Google Play" src="https://img.shields.io/badge/Google%20Play-scarica%20gratis-01875f?style=for-the-badge&logo=googleplay&logoColor=white"></a> &nbsp; <a href="https://pietrodefilippis.it/donazione/"><img alt="Offrimi un caffè" src="https://img.shields.io/badge/%E2%98%95%20%20Offrimi%20un%20caff%C3%A8-facoltativo-f59e0b?style=for-the-badge"></a>
+<a href="https://play.google.com/store/apps/details?id=it.pietrodefilippis.tkpdf"><img alt="Scarica da Google Play" src="https://img.shields.io/badge/Google%20Play-scarica%20gratis-01875f?style=for-the-badge&logo=googleplay&logoColor=white"></a> &nbsp; <a href="https://apps.apple.com/it/app/id6829887886"><img alt="Scarica da App Store" src="https://img.shields.io/badge/App%20Store-scarica%20gratis-0d96f6?style=for-the-badge&logo=appstore&logoColor=white"></a> &nbsp; <a href="https://pietrodefilippis.it/donazione/"><img alt="Offrimi un caffè" src="https://img.shields.io/badge/%E2%98%95%20%20Offrimi%20un%20caff%C3%A8-facoltativo-f59e0b?style=for-the-badge"></a>
 
 <br><br>
 
-<a href="COPYING"><img alt="Licenza AGPL-3.0" src="https://img.shields.io/badge/licenza-AGPL--3.0-16a34a?style=for-the-badge"></a> <img alt="Android" src="https://img.shields.io/badge/Android-telefono%20%C2%B7%20tablet-3DDC84?style=for-the-badge&logo=android&logoColor=white"> <img alt="Versione" src="https://img.shields.io/github/v/tag/tecnikgeek-repo/tk-pdf-app?label=versione&style=for-the-badge&color=e11d48"> <img alt="Zero pubblicità" src="https://img.shields.io/badge/pubblicit%C3%A0-zero-0f172a?style=for-the-badge">
+<a href="COPYING"><img alt="Licenza AGPL-3.0" src="https://img.shields.io/badge/licenza-AGPL--3.0-16a34a?style=for-the-badge"></a> <img alt="Android" src="https://img.shields.io/badge/Android-telefono%20%C2%B7%20tablet-3DDC84?style=for-the-badge&logo=android&logoColor=white"> <img alt="iPhone" src="https://img.shields.io/badge/iPhone-iPhone%20%C2%B7%20iPad-111827?style=for-the-badge&logo=apple&logoColor=white"> <img alt="Versione" src="https://img.shields.io/github/v/tag/tecnikgeek-repo/tk-pdf-app?label=versione&style=for-the-badge&color=e11d48"> <img alt="Zero pubblicità" src="https://img.shields.io/badge/pubblicit%C3%A0-zero-0f172a?style=for-the-badge">
 
 </div>
 
@@ -89,6 +89,7 @@ Nessuna pubblicità, nessun account da creare, nessun abbonamento: tutte le funz
 ## 📥 Installazione
 
 - **Android** — da [Google Play](https://play.google.com/store/apps/details?id=it.pietrodefilippis.tkpdf): si installa e si aggiorna come ogni altra app.
+- **iPhone e iPad** — da [App Store](https://apps.apple.com/it/app/id6829887886).
 - **Piattaforme:** Android e iPhone. C'è anche per Windows e Mac: [tk-pdf per computer](https://pietrodefilippis.it/software/).
 
 <details>
